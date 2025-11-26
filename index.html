@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aerospace Medicine: Noise Criterion Visualizer</title>
+    
+    <!-- React & ReactDOM (Pinned Versions) -->
+    <script crossorigin src="https://unpkg.com/react@18.2.0/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.development.js"></script>
+    
+    <!-- Prop Types (Required for Recharts UMD) -->
+    <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+
+    <!-- Recharts (Pinned Version) -->
+    <script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        body {
+            background-color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        /* Custom slider styling for vertical orientation */
+        input[type=range][orient=vertical] {
+            writing-mode: bt-lr; /* IE */
+            -webkit-appearance: slider-vertical; /* WebKit */
+            width: 8px;
+            height: 100%;
+            padding: 0 5px;
+        }
+        .slider-track {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 150px;
+            border-radius: 5px;
+            background: #e2e8f0;
+            outline: none;
+            opacity: 0.7;
+            -webkit-transition: .2s;
+            transition: opacity .2s;
+        }
+        .slider-track:hover {
+            opacity: 1;
+        }
+        .slider-track::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+        }
+        .slider-track::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Label } = Recharts;
+
+        // --- Inline Icons to avoid CDN issues ---
+        const IconBase = ({ children, size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {children}
+            </svg>
+        );
+
+        const Info = (props) => (
+            <IconBase {...props}>
+                <circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>
+            </IconBase>
+        );
+        const Volume2 = (props) => (
+            <IconBase {...props}>
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </IconBase>
+        );
+        const Activity = (props) => (
+            <IconBase {...props}>
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+            </IconBase>
+        );
+        const Ear = (props) => (
+            <IconBase {...props}>
+                <path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 1 1-7 0"/><path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1-4 0v-4a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4v0"/>
+            </IconBase>
+        );
+        const Plane = (props) => (
+            <IconBase {...props}>
+                <path d="M2 12h20"/><path d="M13 2v20"/><path d="M5 8h14"/><path d="M12 2l4 6"/><path d="M12 2L8 8"/>
+                {/* Simplified plane for better inline rendering */}
+                <path d="M2 12h20 M12 2l-4 10 4 10 4-10-4-10Z" opacity="0"/> 
+                {/* Actually let's use a standard plane path */}
+                <path d="M20.667 4.945a2.5 2.5 0 0 0-3.535 0l-5.32 5.32-8.31-2.49a1 1 0 0 0-1.22 1.34l3.18 5.66-3.1 3.1a1 1 0 0 0 0 1.42l.7.7a1 1 0 0 0 1.42 0l3.1-3.1 5.66 3.18a1 1 0 0 0 1.34-1.22l-2.49-8.31 5.32-5.32a2.5 2.5 0 0 0 0-3.535z"/>
+            </IconBase>
+        );
+        const RotateCcw = (props) => (
+            <IconBase {...props}>
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+            </IconBase>
+        );
+        const BookOpen = (props) => (
+            <IconBase {...props}>
+                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+            </IconBase>
+        );
+        const Stethoscope = (props) => (
+            <IconBase {...props}>
+                <path d="M4.8 2.3A5 5 0 0 0 2 7v10a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V7a3 3 0 0 1 3-3 3 3 0 0 1 3 3v2"/><path d="M22 7v1a6 6 0 0 1-6 6H9"/><circle cx="20" cy="8" r="2"/>
+            </IconBase>
+        );
+
+        // --- Data & Constants ---
+
+        const FREQUENCIES = [63, 125, 250, 500, 1000, 2000, 4000, 8000];
+
+        // Standard NC Curve Data Points (dB SPL)
+        const NC_CURVES = {
+            15: [47, 36, 29, 22, 17, 14, 12, 11],
+            20: [51, 40, 33, 26, 22, 19, 17, 16],
+            25: [54, 44, 37, 31, 27, 24, 22, 21],
+            30: [57, 48, 41, 35, 31, 29, 28, 27],
+            35: [60, 52, 45, 40, 36, 34, 33, 32],
+            40: [64, 56, 50, 45, 41, 39, 38, 37],
+            45: [67, 60, 54, 49, 46, 44, 43, 42],
+            50: [71, 64, 58, 54, 51, 49, 48, 47],
+            55: [74, 67, 62, 58, 56, 54, 53, 52],
+            60: [77, 71, 67, 63, 61, 59, 58, 57],
+            65: [80, 75, 71, 68, 66, 64, 63, 62],
+            70: [83, 79, 75, 72, 71, 70, 69, 68]
+        };
+
+        const PRESETS = [
+            {
+                name: "Audiometric Booth (Ideal)",
+                description: "Standard for hearing tests (ANSI S3.1). Extremely quiet.",
+                values: [40, 30, 20, 15, 10, 10, 10, 10], // Roughly NC-15 or below
+                icon: Ear
+            },
+            {
+                name: "Executive Office",
+                description: "Typical quiet office environment.",
+                values: [55, 46, 40, 33, 30, 28, 27, 26], // Roughly NC-30/35
+                icon: BookOpen
+            },
+            {
+                name: "ISS Module (Simulated)",
+                description: "High ambient noise from fans/pumps (approximate).",
+                values: [70, 65, 60, 56, 52, 50, 48, 46], // Approx NC-50+
+                icon: Activity
+            },
+            {
+                name: "Cockpit / Flight Deck",
+                description: "Loud environment requiring headsets.",
+                values: [85, 80, 76, 73, 70, 68, 65, 60], // Exceeds standard NC
+                icon: Plane
+            }
+        ];
+
+        // --- Helper Functions ---
+
+        const calculateNC = (currentValues) => {
+            let maxNC = 0;
+            // Check against each curve
+            const curveKeys = Object.keys(NC_CURVES).map(Number).sort((a,b) => a-b);
+            let fittedCurve = "> NC-70";
+            
+            for (let i = 0; i < curveKeys.length; i++) {
+                const ncLevel = curveKeys[i];
+                const curveData = NC_CURVES[ncLevel];
+                
+                let fits = true;
+                for (let j = 0; j < 8; j++) {
+                    if (currentValues[j] > curveData[j]) {
+                        fits = false;
+                        break;
+                    }
+                }
+                
+                if (fits) {
+                    fittedCurve = `NC-${ncLevel}`;
+                    return { label: fittedCurve, level: ncLevel, status: "ok" };
+                }
+            }
+            
+            return { label: "> NC-70", level: 75, status: "high" };
+        };
+
+        const App = () => {
+            const [values, setValues] = useState([55, 45, 38, 32, 28, 25, 22, 20]);
+            const [result, setResult] = useState({ label: "NC-25", level: 25 });
+            const [showGuide, setShowGuide] = useState(false);
+
+            useEffect(() => {
+                const res = calculateNC(values);
+                setResult(res);
+            }, [values]);
+
+            const handleSliderChange = (index, newValue) => {
+                const newValues = [...values];
+                newValues[index] = parseInt(newValue, 10);
+                setValues(newValues);
+            };
+
+            const applyPreset = (presetValues) => {
+                setValues([...presetValues]);
+            };
+
+            const chartData = useMemo(() => {
+                return FREQUENCIES.map((freq, i) => {
+                    const point = { name: `${freq}Hz`, user: values[i] };
+                    [20, 30, 40, 50, 60].forEach(nc => {
+                        point[`nc${nc}`] = NC_CURVES[nc][i];
+                    });
+                    return point;
+                });
+            }, [values]);
+
+            return (
+                <div className="min-h-screen pb-12">
+                    {/* Header */}
+                    <header className="bg-slate-900 text-white p-6 shadow-lg">
+                        <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center">
+                            <div>
+                                <h1 className="text-2xl md:text-3xl font-bold flex items-center gap-2">
+                                    <Stethoscope className="text-sky-400" />
+                                    NC Calculator
+                                </h1>
+                                <p className="text-slate-400 text-sm mt-1">Aerospace Medicine Noise Criterion Visualizer</p>
+                            </div>
+                            <div className="mt-4 md:mt-0 bg-slate-800 px-4 py-2 rounded-lg border border-slate-700 flex items-center gap-3">
+                                <span className="text-slate-400 text-sm font-semibold uppercase tracking-wider">Current Rating</span>
+                                <span className={`text-2xl font-bold ${result.level > 50 ? 'text-red-400' : result.level > 35 ? 'text-yellow-400' : 'text-green-400'}`}>
+                                    {result.label}
+                                </span>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="max-w-6xl mx-auto mt-8 px-4 grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        
+                        {/* LEFT COLUMN: Controls */}
+                        <div className="lg:col-span-1 space-y-6">
+                            
+                            {/* Presets */}
+                            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                                <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wide mb-4 flex items-center gap-2">
+                                    <Activity size={16} /> Scenarios
+                                </h2>
+                                <div className="grid grid-cols-1 gap-2">
+                                    {PRESETS.map((preset) => (
+                                        <button 
+                                            key={preset.name}
+                                            onClick={() => applyPreset(preset.values)}
+                                            className="text-left px-4 py-3 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all group"
+                                        >
+                                            <div className="flex items-center gap-3">
+                                                <div className="bg-slate-100 p-2 rounded-full text-slate-600 group-hover:bg-blue-100 group-hover:text-blue-600 transition-colors">
+                                                    <preset.icon size={18} />
+                                                </div>
+                                                <div>
+                                                    <div className="font-semibold text-slate-800 text-sm">{preset.name}</div>
+                                                    <div className="text-xs text-slate-500">{preset.description}</div>
+                                                </div>
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                             {/* Manual Instructions Mini */}
+                             <div className="bg-blue-50 rounded-xl p-5 border border-blue-100">
+                                <h3 className="font-semibold text-blue-900 flex items-center gap-2 mb-2">
+                                    <Info size={18} /> How to Use
+                                </h3>
+                                <p className="text-sm text-blue-800 mb-2">
+                                    1. Measure room noise in <strong>Octave Bands</strong> (unweighted) using an SLM.
+                                </p>
+                                <p className="text-sm text-blue-800">
+                                    2. Input the dB levels below or use the sliders to simulate an environment.
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* RIGHT COLUMN: Viz & Inputs */}
+                        <div className="lg:col-span-2 space-y-6">
+                            
+                            {/* Chart */}
+                            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 h-[400px]">
+                                <h2 className="text-lg font-bold text-slate-800 mb-4">Noise Spectrum vs. NC Curves</h2>
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <LineChart data={chartData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                                        <XAxis dataKey="name" stroke="#64748b" fontSize={12} tickMargin={10} />
+                                        <YAxis 
+                                            stroke="#64748b" 
+                                            fontSize={12} 
+                                            label={{ value: 'Sound Pressure Level (dB)', angle: -90, position: 'insideLeft', style: {textAnchor: 'middle', fill: '#64748b'} }} 
+                                            domain={[0, 90]}
+                                        />
+                                        <Tooltip 
+                                            contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                                            itemStyle={{ fontSize: '12px' }}
+                                        />
+                                        
+                                        {/* Reference NC Curves */}
+                                        <Line type="monotone" dataKey="nc20" stroke="#cbd5e1" strokeWidth={1} dot={false} name="NC-20" />
+                                        <Line type="monotone" dataKey="nc30" stroke="#cbd5e1" strokeWidth={1} dot={false} name="NC-30" />
+                                        <Line type="monotone" dataKey="nc40" stroke="#cbd5e1" strokeWidth={1} dot={false} name="NC-40" />
+                                        <Line type="monotone" dataKey="nc50" stroke="#cbd5e1" strokeWidth={1} dot={false} name="NC-50" />
+                                        <Line type="monotone" dataKey="nc60" stroke="#cbd5e1" strokeWidth={1} dot={false} name="NC-60" />
+
+                                        {/* User Data */}
+                                        <Line 
+                                            type="monotone" 
+                                            dataKey="user" 
+                                            stroke="#2563eb" 
+                                            strokeWidth={3} 
+                                            activeDot={{ r: 8 }} 
+                                            name="Measured Level"
+                                        />
+                                    </LineChart>
+                                </ResponsiveContainer>
+                            </div>
+
+                            {/* Equalizer Inputs */}
+                            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                                <div className="flex justify-between items-center mb-6">
+                                    <h2 className="text-lg font-bold text-slate-800">Spectrum Input (dB)</h2>
+                                    <button onClick={() => setValues(new Array(8).fill(0))} className="text-xs text-slate-500 hover:text-red-500 flex items-center gap-1 transition-colors">
+                                        <RotateCcw size={14} /> Reset
+                                    </button>
+                                </div>
+                                
+                                <div className="grid grid-cols-8 gap-2 md:gap-4">
+                                    {values.map((val, i) => (
+                                        <div key={i} className="flex flex-col items-center gap-3">
+                                            <div className="h-32 md:h-40 w-full flex justify-center bg-slate-50 rounded-lg pt-4 pb-2 border border-slate-100 relative group">
+                                                <input
+                                                    type="range"
+                                                    min="0"
+                                                    max="90"
+                                                    step="1"
+                                                    orient="vertical" 
+                                                    value={val}
+                                                    onChange={(e) => handleSliderChange(i, e.target.value)}
+                                                    className="slider-track z-10"
+                                                    style={{ height: '100%', width: '8px', cursor: 'pointer' }}
+                                                />
+                                                {/* Visual fill bar behind slider */}
+                                                <div 
+                                                    className="absolute bottom-2 w-2 bg-blue-200 rounded-b-sm pointer-events-none transition-all duration-100"
+                                                    style={{ height: `${(val / 90) * 80}%` }}
+                                                ></div>
+                                            </div>
+                                            <div className="text-center">
+                                                <div className="text-xs font-bold text-slate-700 mb-1">{val}</div>
+                                                <div className="text-[10px] text-slate-500 font-medium uppercase">{FREQUENCIES[i]}<br/>Hz</div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                        </div>
+                    </main>
+
+                    {/* Footer / Educational Section */}
+                    <footer className="max-w-6xl mx-auto mt-12 px-6 py-8 border-t border-slate-200 text-slate-600">
+                        <div className="grid md:grid-cols-2 gap-8">
+                            <div>
+                                <h4 className="font-bold text-slate-800 mb-3 flex items-center gap-2">
+                                    <Volume2 size={18} /> Measuring for NC
+                                </h4>
+                                <ul className="text-sm space-y-2 list-disc list-inside">
+                                    <li><strong>Equipment:</strong> Use a Class 1 or 2 Sound Level Meter (SLM) with Octave Band filters.</li>
+                                    <li><strong>Weighting:</strong> Measure in <strong>Z-weighting</strong> (Flat/Unweighted). Do not use A-weighting for the spectral data.</li>
+                                    <li><strong>Position:</strong> Place microphone at ear height (approx 1.2m seated) at the listener's location.</li>
+                                    <li><strong>Protocol:</strong> Measure L<sub>eq</sub> (average level) over 30-60 seconds to stabilize readings.</li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h4 className="font-bold text-slate-800 mb-3 flex items-center gap-2">
+                                    <Plane size={18} /> Aerospace Relevance
+                                </h4>
+                                <p className="text-sm mb-2">
+                                    <strong>Audiometric Booths:</strong> Must meet strict criteria (typically NC-15 or NC-20) to ensure background noise doesn't mask the faint tones during pilot hearing exams.
+                                </p>
+                                <p className="text-sm">
+                                    <strong>Crew Rest Areas:</strong> High NC levels in bunk areas (e.g., on ISS or long-haul aircraft) can lead to fatigue and sleep disruption, impacting mission safety.
+                                </p>
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
